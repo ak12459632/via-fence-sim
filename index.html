@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Via fence 穿透模擬</title>
+<meta name="claude:search" content="互動式 via fence 穿透模擬：拖動 via 間距、直徑、頻率、介電常數與排數，即時看到電磁波穿過一排接地 via 時的反射與穿透。上方是動態場強圖，波從左邊打向 via 牆，右邊剩下的波代表 S21；下方有 S21 對間距的曲線與 λ/2 到 λ/20 的長條比較。基於 Marcuvitz 電感柱（導線柵）模型，也可視為 stitching via 或 picket fence 的屏蔽效果計算器。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#04140d);--ink:light-dark(#0b0b0b,#eef7f1);--mute:light-dark(#4a4a4a,#a9c2b4);--em:#00a86b;--pk:light-dark(#ffd6e0,#3a1822);--hot:#ff4f7f;--line:light-dark(#d9d9d9,#1f3a2c);--panel:light-dark(#f4f4f2,#0a2017)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4.6vw,50px);line-height:1.05;font-weight:800;margin:0 0 10px}
+h2{font-size:clamp(22px,2.6vw,30px);line-height:1.15;font-weight:800;margin:0 0 8px}
+p{margin:0 0 12px;max-width:68ch}
+.lead{color:var(--mute);font-size:17px}
+header.band{background:var(--em);color:#04140d;padding-bottom:20px}
+header .lead{color:#06311f}
+.hero{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}}
+.stage{position:relative;border-radius:6px;overflow:hidden;background:#000;aspect-ratio:16/10}
+canvas{display:block;width:100%;height:100%}
+.tag{position:absolute;font-size:13px;font-weight:600;padding:3px 8px;border-radius:4px;background:rgba(255,255,255,.88);color:#0b0b0b;pointer-events:none}
+.warn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#0b0b0b;color:#fff;padding:12px 16px;border-radius:6px;font-weight:600;max-width:80%;text-align:center;display:none}
+.side{display:grid;gap:14px}
+.big{background:var(--pk);border-radius:6px;padding:16px 18px}
+.big .v{font-size:clamp(40px,6vw,60px);font-weight:800;line-height:1}
+.big .s{color:var(--ink);font-size:15px;margin-top:6px}
+.meter{display:grid;gap:6px;margin-top:12px}
+.meter div{display:grid;grid-template-columns:5.5em minmax(0,1fr) 4.2em;gap:8px;align-items:center;font-size:14px}
+.meter i{display:block;height:12px;border-radius:3px;background:var(--line);overflow:hidden}
+.meter i b{display:block;height:100%}
+.ctl{display:grid;gap:10px}
+label{font-size:14px;font-weight:600;display:flex;justify-content:space-between;gap:8px}
+label output{font-weight:400;color:var(--mute);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:32px;accent-color:var(--em)}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+button{font:inherit;font-size:15px;min-height:40px;padding:6px 12px;border-radius:6px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.note{font-size:14px;color:var(--mute)}
+.status{font-size:14px;padding:8px 10px;border-radius:6px;background:var(--panel)}
+.status.bad{background:#0b0b0b;color:#fff}
+.chartbox{position:relative}
+svg{display:block;width:100%;height:340px}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:6px 8px;border-radius:4px;display:none;white-space:nowrap}
+.bars{display:grid;gap:10px;margin-top:8px}
+.bar{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:12px;align-items:center}
+.bar .k{font-weight:800;font-size:20px}
+.bar .k small{display:block;font-weight:400;font-size:13px;color:var(--mute)}
+.bar .t{position:relative;height:38px;background:var(--panel);border-radius:4px}
+.bar .t b{position:absolute;left:0;top:0;bottom:0;background:var(--em);border-radius:4px}
+.bar .t span{position:absolute;left:10px;top:50%;transform:translateY(-50%);font-size:14px;font-weight:600;color:var(--ink)}
+.bar.cur .t b{background:var(--hot)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px}
+.cols div{border-top:2px solid var(--ink);padding-top:10px}
+.f{font-family:"Cambria Math","Times New Roman",serif;font-size:18px;background:var(--panel);padding:10px 12px;border-radius:6px;overflow-x:auto;white-space:nowrap}
+footer{font-size:13px;color:var(--mute)}
+</style>
+</head>
+<body>
+<header class="band">
+<div class="wrap">
+<h1>一排 via 在 λ/10 只擋 15 dB，縮到 λ/20 才擋下 35 dB</h1>
+<p class="lead">左邊打來一道平行板波，碰到一排接地 via。拖動右邊的參數，看有多少波被反射、多少穿過去。</p>
+</div>
+</header>
+
+<section class="band">
+<div class="wrap hero">
+<div>
+<div class="stage" id="stage">
+<canvas id="cv" aria-label="via fence 場強動態圖"></canvas>
+<span class="tag" style="left:10px;top:10px">入射 + 反射</span>
+<span class="tag" id="tagR" style="right:10px;top:10px">穿透</span>
+<span class="tag" style="left:10px;bottom:10px">粉紅 = 電場正半週　綠 = 負半週</span>
+<div class="warn" id="warn">via 太粗或太密（D ≥ s/π），導線柵公式失效</div>
+</div>
+<div class="seg" style="margin-top:10px">
+<button id="play" aria-pressed="false">暫停動畫</button>
+</div>
+</div>
+
+<div class="side">
+<div class="big">
+<div class="note">單排或多排 via 的穿透 S21</div>
+<div class="v" id="s21">-</div>
+<div class="s" id="sub">-</div>
+<div class="meter">
+<div><span>穿透功率</span><i><b id="mT" style="background:var(--hot)"></b></i><span id="vT"></span></div>
+<div><span>反射功率</span><i><b id="mR" style="background:var(--em)"></b></i><span id="vR"></span></div>
+</div>
+</div>
+
+<div class="ctl">
+<label for="n">via 間距 s <output id="oN"></output></label>
+<input type="range" id="n" min="0" max="1000" value="625">
+<div class="seg" id="pre"></div>
+<label for="d">via 直徑 D <output id="oD"></output></label>
+<input type="range" id="d" min="0.1" max="1" step="0.05" value="0.2">
+<label for="f">頻率 f <output id="oF"></output></label>
+<input type="range" id="f" min="1" max="40" step="0.5" value="10">
+<label for="er">介電常數 εr <output id="oE"></output></label>
+<input type="range" id="er" min="1" max="10" step="0.1" value="4">
+<label>via 排數</label>
+<div class="seg" id="rows"></div>
+<label for="p">排與排間距 <output id="oP"></output></label>
+<input type="range" id="p" min="0.3" max="5" step="0.1" value="1">
+<div class="status" id="st"></div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" style="background:var(--panel)">
+<div class="wrap">
+<h2>間距每縮一半，穿透掉得越來越快</h2>
+<p class="note">橫軸是 via 間距（左寬右窄），縱軸是 S21。目前的參數下整條曲線即時重算；粉紅點是你現在的設定。灰色區域代表 D ≥ s/π，公式失效。</p>
+<div class="chartbox" id="cb"><svg id="ch" role="img" aria-label="S21 對 via 間距曲線"></svg><div class="tip" id="tip"></div></div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap">
+<h2>五個常見間距的比較</h2>
+<p class="note" id="barNote"></p>
+<div class="bars" id="bars"></div>
+</div>
+</section>
+
+<section class="band" style="background:var(--pk)">
+<div class="wrap">
+<h2>怎麼算出來的</h2>
+<div class="cols">
+<div>
+<p><b>一排 via = 傳輸線上的並聯電感</b></p>
+<div class="f">X/Z₀ ≈ (s/λ<sub>eff</sub>) · ln(s / πD)</div>
+<p class="note" style="margin-top:8px">λ<sub>eff</sub> = c / (f√εr)。間距越大、via 越細，電抗 X 越大，越擋不住。</p>
+</div>
+<div>
+<p><b>穿透與反射</b></p>
+<div class="f">S21 = 2 / (2 − jZ₀/X)</div>
+<p class="note" style="margin-top:8px">多排用 ABCD 矩陣串接：每排一個並聯電感，中間夾一段長度為排距的平行板線。</p>
+</div>
+<div>
+<p><b>這張圖沒畫出的東西</b></p>
+<p class="note">場強圖是一維等效：只畫平面波整體的反射與穿透，不畫 via 旁邊的近場細節。模型假設無限長、均勻的一排 via、波正向入射、無損耗。s 超過 λ/4 只能看趨勢；接近 λ 時會出現繞射波瓣，公式不適用。</p>
+</div>
+</div>
+</div>
+</section>
+
+<footer class="band">
+<div class="wrap">來源：N. Marcuvitz, Waveguide Handbook §5.21 Inductive Posts；公式形式與失效邊界參考 arXiv 1106.5984。所有數字是解析模型的估算，產品仍要以 3D 全波模擬或量測為準。</div>
+</footer>
+
+<script>
+{
+const C0=299.792458;
+const cx=(r,i)=>({r,i});
+const add=(a,b)=>cx(a.r+b.r,a.i+b.i), sub=(a,b)=>cx(a.r-b.r,a.i-b.i);
+const mul=(a,b)=>cx(a.r*b.r-a.i*b.i,a.r*b.i+a.i*b.r);
+const div=(a,b)=>{const m=b.r*b.r+b.i*b.i;return cx((a.r*b.r+a.i*b.i)/m,(a.i*b.r-a.r*b.i)/m)};
+const ej=t=>cx(Math.cos(t),Math.sin(t));
+const mm=(A,B)=>[[add(mul(A[0][0],B[0][0]),mul(A[0][1],B[1][0])),add(mul(A[0][0],B[0][1]),mul(A[0][1],B[1][1]))],[add(mul(A[1][0],B[0][0]),mul(A[1][1],B[1][0])),add(mul(A[1][0],B[0][1]),mul(A[1][1],B[1][1]))]];
+const mv=(A,v)=>[add(mul(A[0][0],v[0]),mul(A[0][1],v[1])),add(mul(A[1][0],v[0]),mul(A[1][1],v[1]))];
+const Pm=x=>[[cx(1,0),cx(0,0)],[cx(0,-1/x),cx(1,0)]];
+const Lm=b=>[[cx(Math.cos(b),0),cx(0,Math.sin(b))],[cx(0,Math.sin(b)),cx(Math.cos(b),0)]];
+
+const S={N:10,D:0.2,f:10,er:4,rows:1,p:1,play:!matchMedia('(prefers-reduced-motion: reduce)').matches};
+const lam=()=>C0/(S.f*Math.sqrt(S.er));
+const nToSl=v=>2*Math.pow(20,v/1000), slToN=N=>Math.log(N/2)/Math.log(20)*1000;
+
+function calc(N,o){
+  o=o||S;
+  const L=C0/(o.f*Math.sqrt(o.er)), s=L/N;
+  if(o.D*Math.PI>=s) return {ok:false,s,L};
+  const x=(s/L)*Math.log(s/(Math.PI*o.D));
+  const P=Pm(x), b=2*Math.PI*o.p/L;
+  let M=P;
+  for(let k=1;k<o.rows;k++) M=mm(mm(M,Lm(b)),P);
+  const [[A,B],[Cc,Dm]]=M, den=add(add(A,B),add(Cc,Dm));
+  return {ok:true,s,L,x,P,b,S11:div(sub(add(A,B),add(Cc,Dm)),den),S21:div(cx(2,0),den)};
+}
+const db=z=>20*Math.log10(Math.hypot(z.r,z.i));
+const mag2=z=>z.r*z.r+z.i*z.i;
+const fmt=(v,d=1)=>v.toFixed(d).replace('-','−');
+
+const $=id=>document.getElementById(id);
+const presets=[2,4,8,10,20];
+$('pre').innerHTML=presets.map(n=>`<button data-n="${n}">λ/${n}</button>`).join('');
+$('rows').innerHTML=[1,2,3].map(n=>`<button data-r="${n}">${n} 排</button>`).join('');
+
+const cv=$('cv'), ctx=cv.getContext('2d');
+let cols=null, R=null, t0=performance.now(), raf=0;
+
+function prepField(){
+  const w=cv.width, L=lam();
+  R=calc(S.N);
+  const span=(S.rows-1)*S.p, x0=-1.5*L, x1=span+1.5*L, sc=w/(x1-x0);
+  const step=2, n=Math.ceil(w/step);
+  cols={step,n,re:new Float32Array(n),im:new Float32Array(n),sc,x0};
+  if(!R.ok) return;
+  const beta=2*Math.PI/L, xs=[];
+  for(let k=0;k<S.rows;k++) xs.push(k*S.p);
+  const left=[], right=[];
+  right[S.rows-1]=[R.S21,R.S21];
+  for(let k=S.rows-1;k>=0;k--){left[k]=mv(R.P,right[k]); if(k>0) right[k-1]=mv(Lm(beta*S.p),left[k]);}
+  for(let c=0;c<n;c++){
+    const x=x0+(c*step+step/2)/sc; let V;
+    if(x<0) V=add(ej(-beta*x),mul(R.S11,ej(beta*x)));
+    else if(x>=xs[S.rows-1]) V=mul(R.S21,ej(-beta*(x-xs[S.rows-1])));
+    else {let k=1;while(xs[k]<=x)k++; V=mv(Lm(beta*(xs[k]-x)),left[k])[0];}
+    cols.re[c]=V.r; cols.im[c]=V.i;
+  }
+}
+function rgb(s){const m=s.match(/\d+/g);return m?m.slice(0,3).map(Number):[255,255,255]}
+let BG=[255,255,255];
+const POS=[255,79,127], NEG=[0,168,107];
+function draw(t){
+  const w=cv.width,h=cv.height,L=lam();
+  ctx.fillStyle=`rgb(${BG})`; ctx.fillRect(0,0,w,h);
+  if(!cols) return;
+  const wt=2*Math.PI*0.6*t/1000;
+  const c0=Math.cos(wt), s0=Math.sin(wt);
+  if(R.ok) for(let c=0;c<cols.n;c++){
+    let v=(cols.re[c]*c0-cols.im[c]*s0)/1.6; v=Math.max(-1,Math.min(1,v));
+    const T=v>0?POS:NEG, a=Math.abs(v);
+    ctx.fillStyle=`rgb(${BG.map((b,i)=>Math.round(b+(T[i]-b)*a))})`;
+    ctx.fillRect(c*cols.step,0,cols.step+1,h);
+  }
+  const sc=cols.sc, s=L/S.N, r=Math.max(1.5,S.D/2*sc), dpr=devicePixelRatio||1;
+  for(let k=0;k<S.rows;k++){
+    const x=(k*S.p-cols.x0)*sc;
+    ctx.fillStyle='rgba(11,11,11,.12)'; ctx.fillRect(x-r,0,2*r,h);
+    for(let y=h/2-Math.floor(h/2/(s*sc)+1)*s*sc+s*sc/2;y<h+s*sc;y+=s*sc){
+      ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fillStyle='#c27a2c'; ctx.fill();
+      ctx.lineWidth=Math.max(1,r*0.35); ctx.strokeStyle='#0b0b0b'; ctx.stroke();
+    }
+  }
+  ctx.fillStyle='rgba(11,11,11,.55)'; ctx.font=`${12*dpr}px Schibsted Grotesk, sans-serif`;
+  const bar=L*sc; const bx=w-bar-12*dpr, by=h-14*dpr;
+  ctx.fillRect(bx,by,bar,2*dpr); ctx.fillText('1 λeff = '+L.toFixed(1)+' mm',bx,by-6*dpr);
+}
+function loop(t){draw(t-t0); if(S.play) raf=requestAnimationFrame(loop);}
+function size(){
+  const b=cv.getBoundingClientRect(), dpr=devicePixelRatio||1;
+  cv.width=Math.round(b.width*dpr); cv.height=Math.round(b.height*dpr);
+  BG=rgb(getComputedStyle(document.body).backgroundColor);
+  prepField(); draw(performance.now()-t0);
+}
+const roC=new ResizeObserver(size); roC.observe(cv);
+
+const svg=$('ch'), tip=$('tip');
+const NMIN=2,NMAX=40,YMIN=-60;
+function chart(){
+  const W=svg.clientWidth,H=svg.clientHeight, m={l:52,r:16,t:16,b:40};
+  const iw=W-m.l-m.r, ih=H-m.t-m.b;
+  const X=N=>m.l+Math.log(N/NMIN)/Math.log(NMAX/NMIN)*iw, Y=v=>m.t+Math.min(1,Math.max(0,v/YMIN))*ih;
+  let path='',on=false,inv=null;
+  for(let i=0;i<=300;i++){
+    const N=NMIN*Math.pow(NMAX/NMIN,i/300), r=calc(N);
+    if(!r.ok){if(inv===null)inv=N;on=false;continue}
+    path+=(on?'L':'M')+X(N).toFixed(1)+','+Y(db(r.S21)).toFixed(1); on=true;
+  }
+  let g='';
+  for(let v=0;v>=YMIN;v-=10) g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${m.l-8}" y="${Y(v)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${fmt(v,0)}</text>`;
+  presets.concat([40]).forEach(n=>{g+=`<line x1="${X(n)}" x2="${X(n)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--line)" stroke-dasharray="3 3"/><text x="${X(n)}" y="${H-m.b+18}" text-anchor="middle" font-size="12" fill="var(--mute)">λ/${n}</text>`});
+  g+=`<text x="${m.l}" y="${H-4}" font-size="12" fill="var(--mute)">← 間距寬</text><text x="${W-m.r}" y="${H-4}" text-anchor="end" font-size="12" fill="var(--mute)">間距窄 →</text>`;
+  g+=`<text x="14" y="${m.t+ih/2}" font-size="12" fill="var(--mute)" transform="rotate(-90 14 ${m.t+ih/2})" text-anchor="middle">S21 (dB)</text>`;
+  if(inv!==null) g+=`<rect x="${X(inv)}" y="${m.t}" width="${W-m.r-X(inv)}" height="${ih}" fill="var(--mute)" opacity=".18"/><text x="${(X(inv)+W-m.r)/2}" y="${m.t+16}" text-anchor="middle" font-size="12" fill="var(--mute)">公式失效</text>`;
+  g+=`<path d="${path}" fill="none" stroke="var(--ink)" stroke-width="2"/>`;
+  const r=calc(S.N);
+  if(r.ok) g+=`<circle cx="${X(S.N)}" cy="${Y(db(r.S21))}" r="7" fill="var(--hot)" stroke="var(--bg)" stroke-width="2"/>`;
+  g+=`<line id="xh" y1="${m.t}" y2="${H-m.b}" stroke="var(--ink)" opacity="0" />`;
+  svg.innerHTML=g;
+  svg.onpointermove=e=>{
+    const b=svg.getBoundingClientRect(), px=e.clientX-b.left;
+    if(px<m.l||px>W-m.r){tip.style.display='none';return}
+    const N=NMIN*Math.pow(NMAX/NMIN,(px-m.l)/iw), q=calc(N), xh=svg.querySelector('#xh');
+    xh.setAttribute('x1',px);xh.setAttribute('x2',px);xh.setAttribute('opacity','.4');
+    tip.textContent=`λ/${N.toFixed(1)}　s = ${q.s.toFixed(2)} mm　`+(q.ok?`S21 ${fmt(db(q.S21))} dB`:'公式失效');
+    tip.style.display='block'; tip.style.left=Math.min(px+12,W-tip.offsetWidth-4)+'px'; tip.style.top='8px';
+  };
+  svg.onpointerleave=()=>{tip.style.display='none';const xh=svg.querySelector('#xh');if(xh)xh.setAttribute('opacity','0')};
+}
+const roS=new ResizeObserver(chart); roS.observe(svg);
+
+function bars(){
+  const L=lam();
+  $('barNote').textContent=`目前條件：f = ${S.f} GHz、εr = ${S.er}、D = ${S.D.toFixed(2)} mm、${S.rows} 排。長條越長代表擋得越多（以 60 dB 為滿格）。`;
+  $('bars').innerHTML=presets.map(n=>{
+    const r=calc(n), cur=Math.abs(n-S.N)<0.05;
+    const lbl=r.ok?`S21 ${fmt(db(r.S21))} dB，穿透 ${(mag2(r.S21)*100).toPrecision(2)}% 功率`:'超出公式範圍（D ≥ s/π）';
+    const w=r.ok?Math.min(100,-db(r.S21)/60*100):0;
+    return `<div class="bar${cur?' cur':''}"><div class="k">λ/${n}<small>s = ${(L/n).toFixed(2)} mm</small></div><div class="t"><b style="width:${w}%"></b><span>${lbl}</span></div></div>`;
+  }).join('');
+}
+
+function update(){
+  const L=lam(), r=calc(S.N);
+  $('oN').textContent=`λ/${S.N.toFixed(1)} = ${r.s.toFixed(2)} mm`;
+  $('oD').textContent=S.D.toFixed(2)+' mm';
+  $('oF').textContent=S.f+' GHz';
+  $('oE').textContent=S.er.toFixed(1);
+  $('oP').textContent=S.p.toFixed(1)+' mm';
+  $('p').disabled=S.rows===1;
+  document.querySelectorAll('#pre button').forEach(b=>b.setAttribute('aria-pressed',Math.abs(+b.dataset.n-S.N)<0.05));
+  document.querySelectorAll('#rows button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.r===S.rows));
+  const st=$('st');
+  if(r.ok){
+    const T=mag2(r.S21), Rf=mag2(r.S11);
+    $('s21').textContent=fmt(db(r.S21))+' dB';
+    $('sub').textContent=`波的振幅剩 ${(Math.sqrt(T)*100).toPrecision(2)}%，S11 = ${fmt(db(r.S11),2)} dB`;
+    $('mT').style.width=(T*100)+'%'; $('vT').textContent=(T*100).toPrecision(2)+'%';
+    $('mR').style.width=(Rf*100)+'%'; $('vR').textContent=(Rf*100).toPrecision(3)+'%';
+    $('warn').style.display='none';
+    const gap=r.s-S.D, fs=C0/(2*gap*Math.sqrt(S.er));
+    let msg=`via 之間的空隙 ${gap.toFixed(2)} mm，單看這個縫，半波長共振在 ${fs.toFixed(1)} GHz。`;
+    if(r.s>L/4) msg='間距大於 λ/4，模型只能看趨勢。'+msg;
+    st.className='status'+(r.s>L/4?' bad':''); st.textContent=msg;
+  } else {
+    $('s21').textContent='−';
+    $('sub').textContent='這組 via 直徑與間距超出導線柵公式範圍';
+    $('mT').style.width='0'; $('mR').style.width='0'; $('vT').textContent=''; $('vR').textContent='';
+    $('warn').style.display='block';
+    st.className='status bad'; st.textContent=`需要 D < s/π = ${(r.s/Math.PI).toFixed(2)} mm。請加大間距或縮小 via 直徑。`;
+  }
+  prepField(); draw(performance.now()-t0); chart(); bars();
+}
+
+$('n').addEventListener('input',e=>{S.N=nToSl(+e.target.value);update()});
+$('d').addEventListener('input',e=>{S.D=+e.target.value;update()});
+$('f').addEventListener('input',e=>{S.f=+e.target.value;update()});
+$('er').addEventListener('input',e=>{S.er=+e.target.value;update()});
+$('p').addEventListener('input',e=>{S.p=+e.target.value;update()});
+$('pre').addEventListener('click',e=>{const n=e.target.dataset.n;if(!n)return;S.N=+n;$('n').value=slToN(S.N);update()});
+$('rows').addEventListener('click',e=>{const n=e.target.dataset.r;if(!n)return;S.rows=+n;update()});
+$('play').addEventListener('click',()=>{S.play=!S.play;$('play').textContent=S.play?'暫停動畫':'播放動畫';$('play').setAttribute('aria-pressed',!S.play);if(S.play){cancelAnimationFrame(raf);raf=requestAnimationFrame(loop)}});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',size);
+new MutationObserver(size).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+
+$('n').value=slToN(S.N);
+$('play').textContent=S.play?'暫停動畫':'播放動畫';
+$('play').setAttribute('aria-pressed',!S.play);
+update();
+if(S.play) raf=requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
