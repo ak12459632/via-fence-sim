@@ -61,6 +61,23 @@ svg{display:block;width:100%;height:340px}
 .cols div{border-top:2px solid var(--ink);padding-top:10px}
 .f{font-family:"Cambria Math","Times New Roman",serif;font-size:18px;background:var(--panel);padding:10px 12px;border-radius:6px;overflow-x:auto;white-space:nowrap}
 footer{font-size:13px;color:var(--mute)}
+.live{margin-top:14px;border:2px solid var(--ink);border-radius:6px;padding:12px 14px}
+.lt{font-weight:800;margin-bottom:8px}
+.eq{display:flex;align-items:flex-start;gap:6px;overflow-x:auto;padding-bottom:6px;font-family:"Cambria Math","Times New Roman",serif;font-size:18px}
+.eq>*{flex:none}
+.eq .op{white-space:nowrap;line-height:1.4}
+.eq .tm{display:flex;flex-direction:column;align-items:center;white-space:nowrap;line-height:1.4}
+.eq .tm i{font-style:normal}
+.eq .br{align-self:stretch;height:8px;border:1.5px solid var(--ink);border-top:0;border-radius:0 0 8px 8px;margin:1px 2px 2px}
+.eq .lb{font-family:"Schibsted Grotesk","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;font-size:13px;color:var(--mute)}
+.eq .val{font-family:"Schibsted Grotesk","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;font-size:17px;font-weight:800;font-variant-numeric:tabular-nums}
+.eq .res i{font-weight:800}
+.bd{display:grid;gap:4px;font-size:14px;margin:8px 0}
+.bd div{padding:5px 8px;border-radius:4px;background:var(--panel)}
+.bd .x{background:#0b0b0b;color:#fff}
+.bd .w{background:var(--pk)}
+label.lock{font-weight:400;justify-content:flex-start;align-items:center;gap:8px;cursor:pointer}
+label.lock input{width:18px;height:18px;accent-color:var(--em)}
 </style>
 </head>
 <body>
@@ -83,6 +100,14 @@ footer{font-size:13px;color:var(--mute)}
 </div>
 <div class="seg" style="margin-top:10px">
 <button id="play" aria-pressed="false">暫停動畫</button>
+</div>
+<div class="live" aria-live="polite">
+<div class="lt">導線柵公式即時計算</div>
+<div class="eq" id="eq1"></div>
+<div class="eq" id="eq2"></div>
+<p class="note" id="eqv" style="margin:0"></p>
+<div class="bd" id="bd"></div>
+<label class="lock"><input type="checkbox" id="lock">鎖在公式邊界內（調整會超出邊界 1 時，不套用該次調整）</label>
 </div>
 </div>
 
@@ -302,7 +327,36 @@ function bars(){
   }).join('');
 }
 
+let lastOK=null;
+const badP=o=>Math.PI*o.D>=C0/(o.f*Math.sqrt(o.er))/o.N;
+function live(r,lockMsg){
+  const L=r.L,s=r.s,a=s/L,q=s/(Math.PI*S.D),ln=Math.log(q),x=a*ln,inv=x>0?1/(4*x*x):Infinity,se=10*Math.log10(1+inv);
+  const T=(top,lab,val,sub)=>`<div class="tm"><i>${top}</i><span class="br"></span><span class="lb">${lab}</span><span class="val">${val}</span><span class="lb">${sub}</span></div>`;
+  const O=t=>`<div class="op">${t}</div>`;
+  const n=v=>(v<0?'−':'')+Math.abs(v).toPrecision(4);
+  $('eq1').innerHTML=O('<i>x = X/Z<sub>0</sub> ≈</i>')
+    +T('s / λ<sub>eff</sub>','間距佔幾個波長',a.toFixed(4),`${s.toFixed(3)} / ${L.toFixed(3)} mm`)+O('×')
+    +T('ln( s / πD )','via 有多細',fmt(ln,3),`s/πD = ${q.toFixed(3)}`)+O('=')
+    +`<div class="tm res"><i>${n(x)}</i><span class="lb">正規化電抗</span><span class="lb">${r.ok?'越小越擋得住':'x ≤ 0，公式失效'}</span></div>`;
+  let h=O('<i>SE<sub>單排</sub> = 10 log(1 +</i>')+T('1 / (4x²)','並聯電感的反射強度',r.ok?inv.toPrecision(4):'−',r.ok?`4x² = ${(4*x*x).toPrecision(4)}`:'')+O('<i>) =</i>')
+    +`<div class="tm res"><i>${r.ok?se.toFixed(2)+' dB':'−'}</i><span class="lb">單排衰減</span><span class="lb">${r.ok&&S.rows===1?`= −S21（${fmt(db(r.S21),2)} dB）`:''}</span></div>`;
+  if(r.ok&&S.rows>1)h+=O('→')+`<div class="tm res"><i>${fmt(-db(r.S21),2)} dB</i><span class="lb">${S.rows} 排（ABCD 串接）</span><span class="lb">排距 ${S.p.toFixed(1)} mm</span></div>`;
+  $('eq2').innerHTML=h;
+  $('eqv').innerHTML=`λ<sub>eff</sub> = c / (f√ε<sub>r</sub>) = 299.79 / (${S.f} × √${S.er.toFixed(1)}) = ${L.toFixed(3)} mm；s = λ<sub>eff</sub> / ${S.N.toFixed(1)}。單位 mm，可直接和 Excel 對照。`;
+  const B=(k,t)=>`<div class="${k}">${k==='x'?'超出':k==='w'?'注意':'符合'}｜${t}</div>`;
+  let b=lockMsg?`<div class="x">${lockMsg}</div>`:'';
+  b+=B(r.ok?'':'x',`邊界 1：D &lt; s/π（電抗 x &gt; 0）。目前 D = ${S.D.toFixed(2)} mm，s/π = ${(s/Math.PI).toFixed(3)} mm`);
+  b+=B(S.D>=s/(2*Math.PI)?'w':'',`邊界 2：D &lt; s/2π（小柱子前提，只提醒）。s/2π = ${(s/(2*Math.PI)).toFixed(3)} mm`+(r.ok&&S.D>=s/(2*Math.PI)?'；靠近邊界 1，SE 會被高估':''));
+  b+=B(s>L/4?'w':'',`邊界 3：s ≤ λ<sub>eff</sub>/4（省略的修正項可忽略，只提醒）。目前 s = λ<sub>eff</sub>/${S.N.toFixed(1)}`);
+  $('bd').innerHTML=b;
+}
 function update(){
+  let lockMsg='';
+  if(S.lock&&badP(S)&&lastOK&&!badP({...S,...lastOK})){
+    Object.assign(S,lastOK);lockMsg='已鎖定：這次調整會讓 D ≥ s/π，已退回最後一組在邊界內的參數。';
+    $('n').value=slToN(S.N);$('d').value=S.D;$('f').value=S.f;$('er').value=S.er;
+  }
+  if(!badP(S))lastOK={N:S.N,D:S.D,f:S.f,er:S.er};
   const L=lam(), r=calc(S.N);
   $('oN').textContent=`λ/${S.N.toFixed(1)} = ${r.s.toFixed(2)} mm`;
   $('oD').textContent=S.D.toFixed(2)+' mm';
@@ -331,6 +385,7 @@ function update(){
     $('warn').style.display='block';
     st.className='status bad'; st.textContent=`需要 D < s/π = ${(r.s/Math.PI).toFixed(2)} mm。請加大間距或縮小 via 直徑。`;
   }
+  live(r,lockMsg);
   prepField(); draw(performance.now()-t0); chart(); bars();
 }
 
@@ -340,6 +395,7 @@ $('f').addEventListener('input',e=>{S.f=+e.target.value;update()});
 $('er').addEventListener('input',e=>{S.er=+e.target.value;update()});
 $('p').addEventListener('input',e=>{S.p=+e.target.value;update()});
 $('pre').addEventListener('click',e=>{const n=e.target.dataset.n;if(!n)return;S.N=+n;$('n').value=slToN(S.N);update()});
+$('lock').addEventListener('change',e=>{S.lock=e.target.checked;update()});
 $('rows').addEventListener('click',e=>{const n=e.target.dataset.r;if(!n)return;S.rows=+n;update()});
 $('play').addEventListener('click',()=>{S.play=!S.play;$('play').textContent=S.play?'暫停動畫':'播放動畫';$('play').setAttribute('aria-pressed',!S.play);if(S.play){cancelAnimationFrame(raf);raf=requestAnimationFrame(loop)}});
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',size);
